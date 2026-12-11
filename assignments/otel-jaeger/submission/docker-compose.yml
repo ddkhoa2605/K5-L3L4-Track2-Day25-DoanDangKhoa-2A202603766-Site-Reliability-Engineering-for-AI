@@ -1,0 +1,50 @@
+x-otel-env: &otel-env
+  OTEL_EXPORTER_OTLP_ENDPOINT: http://otel-collector:4317
+  OTEL_TRACES_SAMPLER: parentbased_always_on
+  OTEL_SEMCONV_STABILITY_OPT_IN: http  # stable HTTP attribute names
+
+services:
+  agent:
+    build: .
+    environment:
+      <<: *otel-env
+      OTEL_SERVICE_NAME: ai-agent-service
+      APP_MODULE: agent:app
+      WEATHER_TOOL_URL: http://weather-tool:8000
+    ports:
+      - "8000:8000"
+    depends_on:
+      - weather-tool
+      - otel-collector
+
+  weather-tool:
+    build: .
+    environment:
+      <<: *otel-env
+      OTEL_SERVICE_NAME: weather-tool-service
+      APP_MODULE: weather_tool:app
+    depends_on:
+      - otel-collector
+
+  otel-collector:
+    image: otel/opentelemetry-collector-contrib:0.167.0
+    command: ["--config=/etc/otelcol/config.yaml"]
+    volumes:
+      - ./otel-collector/config.yaml:/etc/otelcol/config.yaml:ro
+    depends_on:
+      - jaeger
+
+  prometheus:
+    image: prom/prometheus:v3.17.0
+    volumes:
+      - ./prometheus/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+    ports:
+      - "9090:9090"
+
+  jaeger:
+    image: cr.jaegertracing.io/jaegertracing/jaeger:2.23.0
+    command: ["--config=/etc/jaeger/config.yaml"]
+    volumes:
+      - ./jaeger/config.yaml:/etc/jaeger/config.yaml:ro
+    ports:
+      - "16686:16686"
